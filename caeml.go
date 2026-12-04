@@ -10,6 +10,7 @@ import (
 	"unicode"
 
 	"git.sr.ht/~sircmpwn/getopt"
+	"github.com/emersion/go-message"
 	_ "github.com/emersion/go-message/charset"
 	"github.com/emersion/go-message/mail"
 )
@@ -56,13 +57,16 @@ func formatMailbox(address *mail.Address) string {
 }
 
 func headerValues(h *mail.Header, key string) ([]string, error) {
-	fields := h.FieldsByKey(key)
-	if fields.Len() == 0 {
-		return nil, nil
-	}
+	fields := h.Fields()
 	name := strings.ToLower(key)
-	values := []string{}
+	var values []string
 	for fields.Next() {
+		if !strings.EqualFold(fields.Key(), key) {
+			continue
+		}
+		if values == nil {
+			values = []string{}
+		}
 		switch name {
 		case "from", "to", "cc", "bcc", "sender", "reply-to",
 			"resent-from", "resent-sender", "resent-to", "resent-cc", "resent-bcc":
@@ -165,13 +169,34 @@ func parseMail(w, errW io.Writer, r *mail.Reader, headers []string, printBody bo
 	}
 }
 
-func main() {
-	var r *mail.Reader
+func pickHeader(w io.Writer, input io.Reader, key string) error {
+	if key == "" || strings.IndexFunc(key, func(r rune) bool { return r < 33 || r > 126 || r == ':' }) >= 0 {
+		return fmt.Errorf("invalid header name %q", key)
+	}
+	reader := bufio.NewReader(input)
+	if prefix, _ := reader.Peek(len("From ")); string(prefix) == "From " {
+		return fmt.Errorf("expected one message, got an mbox stream")
+	}
+	entity, err := message.Read(reader)
+	if err != nil && !message.IsUnknownCharset(err) && !message.IsUnknownEncoding(err) {
+		return err
+	}
+	values, err := headerValues(&mail.Header{Header: entity.Header}, key)
+	if err != nil {
+		return fmt.Errorf("%s: %w", key, err)
+	}
+	if values == nil {
+		return fmt.Errorf("missing header: %s", key)
+	}
+	_, err = fmt.Fprintln(w, strings.Join(values, ", "))
+	return err
+}
 
+func main() {
 	args := make([]string, len(os.Args))
 	copy(args, os.Args)
 
-	opts, optind, err := getopt.Getopts(args, "H:OD")
+	opts, optind, err := getopt.Getopts(args, "H:ODp:")
 	if err != nil {
 		printError(os.Stderr, err)
 		os.Exit(1)
@@ -180,6 +205,8 @@ func main() {
 	headers := []string{"From", "To", "Cc", "Bcc", "Date", "Subject"}
 	printBody := true
 	digestMode := false
+	var pick bool
+	var key string
 	for _, opt := range opts {
 		if opt.Option == 'H' {
 			headers = strings.Split(opt.Value, ",")
@@ -190,9 +217,17 @@ func main() {
 			printBody = false
 		} else if opt.Option == 'D' {
 			digestMode = true
+		} else if opt.Option == 'p' {
+			pick = true
+			key = opt.Value
 		}
 	}
+	if pick && len(opts) != 1 {
+		printError(os.Stderr, fmt.Errorf("-p cannot be combined with other options"))
+		os.Exit(1)
+	}
 
+	var input io.Reader = bufio.NewReader(os.Stdin)
 	if len(args[optind:]) > 0 {
 		path := strings.Join(args[optind:], " ")
 		f, err := os.Open(path)
@@ -200,22 +235,20 @@ func main() {
 			printError(os.Stderr, err)
 			os.Exit(1)
 		}
-		var readerr error
-		r, readerr = mail.CreateReader(f)
-		if readerr != nil {
-			printError(os.Stderr, readerr)
-			f.Close()
+		defer f.Close()
+		input = f
+	}
+	if pick {
+		if err := pickHeader(os.Stdout, input, key); err != nil {
+			printError(os.Stderr, err)
 			os.Exit(1)
 		}
-	} else {
-
-		var readerr error
-		reader := bufio.NewReader(os.Stdin)
-		r, readerr = mail.CreateReader(reader)
-		if readerr != nil {
-			printError(os.Stderr, readerr)
-			os.Exit(1)
-		}
+		return
+	}
+	r, err := mail.CreateReader(input)
+	if err != nil {
+		printError(os.Stderr, err)
+		os.Exit(1)
 	}
 
 	parseMail(os.Stdout, os.Stderr, r, headers, printBody, digestMode)

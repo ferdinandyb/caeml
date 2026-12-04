@@ -21,9 +21,16 @@ go install github.com/ferdinandyb/caeml@latest
 - change order of headers: `caeml -H "Subject,To,From,Message-Id" test.eml`
 - print only headers: `caeml -O test.eml`
 - also print contents of any `message/rfc822` parts: `caeml -D test.eml` (respects `-O` and `-H` for these as well)
+- extract a header from one message: `caeml -p From test.eml`
 
 Default header order is: `caeml -H "From,To,Cc,Bcc,Date,Subject"`
 Missing headers are omitted. Headers present with an empty value are displayed with no value.
+
+`-p` prints the selected header without the field name, using the same format
+as `-H`. For example, `-p Message-ID` prints the ID without angle brackets. A
+present but empty field prints an empty line. A missing or invalid field,
+malformed header block, or mbox input returns a non-zero status and writes only
+to stderr. `-p` cannot be combined with other options.
 
 # Integration
 

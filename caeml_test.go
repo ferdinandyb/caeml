@@ -125,3 +125,46 @@ func TestDisplayMessageID(t *testing.T) {
 		t.Errorf("empty = %q; want %q", got, "Message-ID: \n")
 	}
 }
+
+func TestPickHeader(t *testing.T) {
+	input := "From: =?ISO-8859-2?Q?Kov=E1cs_B=E9la?= <bela@example.org>\n" +
+		"Date: Fri, 04 Dec 2026 12:00:00 GMT\n" +
+		"Content-Type: text/plain; charset=x-bogus\n" +
+		"X-Note: One\n Two\nX-Note: Three\nX/Extra: Four\nX-Empty:\n\nFrom a line in the body.\n"
+	for _, tt := range []struct{ header, want string }{
+		{"fRoM", "Kovács Béla <bela@example.org>\n"},
+		{"Date", "2026-12-04 12:00:00 +0000 GMT\n"},
+		{"X-Note", "One Two, Three\n"},
+		{"x/extra", "Four\n"},
+		{"X-Empty", "\n"},
+	} {
+		t.Run(tt.header, func(t *testing.T) {
+			var out strings.Builder
+			if err := pickHeader(&out, strings.NewReader(input), tt.header); err != nil {
+				t.Fatal(err)
+			}
+			if got := out.String(); got != tt.want {
+				t.Errorf("output = %q; want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestPickHeaderErrors(t *testing.T) {
+	for _, tt := range []struct{ name, input, header, want string }{
+		{"missing header", "Subject: hello\n\n", "From", "missing header"},
+		{"mbox", "From bela@example.org Fri Dec  4 12:00:00 2026\nFrom: bela@example.org\n\n", "From", "mbox"},
+		{"invalid message", "invalid header\n\n", "From", "malformed"},
+		{"invalid message ID", "Message-ID: <bela@example.org> extra\n\n", "Message-ID", "Message-ID:"},
+		{"multiple message IDs", "Message-ID: <bela@example.org> <kata@example.org>\n\n", "Message-ID", "expected one message ID"},
+		{"invalid name", "Subject: hello\n\n", "bad name", "invalid header name"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var out strings.Builder
+			err := pickHeader(&out, strings.NewReader(tt.input), tt.header)
+			if out.Len() != 0 || err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("output = %q, error = %v; want no output and an error containing %q", out.String(), err, tt.want)
+			}
+		})
+	}
+}
