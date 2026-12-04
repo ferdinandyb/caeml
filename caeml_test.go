@@ -74,3 +74,12 @@ func TestDisplayMissingAndEmptyHeaders(t *testing.T) {
 		t.Errorf("display = %q; want %q", got, want)
 	}
 }
+
+func TestDisplayBodyControls(t *testing.T) {
+	input := "Content-Type: text/plain; charset=UTF-8\r\n\r\n" +
+		"First\r\n\r\n\tSecond\rThird\x1b\x07\u200d\u0080"
+	want := "\n-----------------------------------------\n\nFirst\n\n\tSecondThird\u200d\n"
+	if got := display(t, input, nil, true, false); got != want {
+		t.Errorf("display = %q; want %q", got, want)
+	}
+}

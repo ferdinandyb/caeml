@@ -26,6 +26,15 @@ func sanitizeHeader(value string) string {
 	}, value)
 }
 
+func sanitizeBody(body string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) && r != '\n' && r != '\t' {
+			return -1
+		}
+		return r
+	}, body)
+}
+
 const rfc5322Specials = `()<>[]:;@\,."`
 
 var escapeDisplayName = strings.NewReplacer(`\`, `\\`, `"`, `\"`)
@@ -127,7 +136,7 @@ func parseMail(w io.Writer, r *mail.Reader, headers []string, printBody bool, di
 			if err != nil {
 				fmt.Fprintln(w, err)
 			}
-			fmt.Fprintln(w, buf.String())
+			fmt.Fprintln(w, sanitizeBody(buf.String()))
 		} else if digestMode && contenttypestr == "message/rfc822" {
 			fmt.Fprint(w, "\n **** message/rfc822 **** \n\n")
 			reader, err := mail.CreateReader(part.Body)
