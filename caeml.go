@@ -64,7 +64,8 @@ func headerValues(h *mail.Header, key string) ([]string, error) {
 	values := []string{}
 	for fields.Next() {
 		switch name {
-		case "from", "to", "cc", "bcc":
+		case "from", "to", "cc", "bcc", "sender", "reply-to",
+			"resent-from", "resent-sender", "resent-to", "resent-cc", "resent-bcc":
 			if fields.Value() == "" {
 				continue
 			}
