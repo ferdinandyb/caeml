@@ -7,11 +7,24 @@ import (
 	"mime"
 	"os"
 	"strings"
+	"unicode"
 
 	"git.sr.ht/~sircmpwn/getopt"
 	_ "github.com/emersion/go-message/charset"
 	"github.com/emersion/go-message/mail"
 )
+
+func sanitizeHeader(value string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '\t' {
+			return ' '
+		}
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, value)
+}
 
 func parseMail(w io.Writer, r *mail.Reader, headers []string, printBody bool, digestMode bool) {
 	h := &mail.Header{Header: r.Header.Header}
@@ -30,7 +43,7 @@ func parseMail(w io.Writer, r *mail.Reader, headers []string, printBody bool, di
 				if err != nil {
 					continue
 				}
-				addrlist = append(addrlist, name+" "+"<"+address.Address+">")
+				addrlist = append(addrlist, sanitizeHeader(name+" "+"<"+address.Address+">"))
 			}
 			if len(addrlist) > 0 {
 				fmt.Fprint(w, header, ": ")
@@ -50,7 +63,7 @@ func parseMail(w io.Writer, r *mail.Reader, headers []string, printBody bool, di
 		case "subject":
 			subject, err := h.Subject()
 			if err == nil {
-				fmt.Fprintln(w, "Subject: ", subject)
+				fmt.Fprintln(w, "Subject: ", sanitizeHeader(subject))
 			}
 		default:
 			text, err := h.Text(header)
@@ -58,7 +71,7 @@ func parseMail(w io.Writer, r *mail.Reader, headers []string, printBody bool, di
 				fmt.Fprintln(w, err)
 				continue
 			}
-			fmt.Fprint(w, header, ": ", text, "\n")
+			fmt.Fprint(w, header, ": ", sanitizeHeader(text), "\n")
 		}
 	}
 	if printBody {

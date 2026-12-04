@@ -33,3 +33,14 @@ func TestDisplayDigest(t *testing.T) {
 		t.Errorf("display = %q; want %q", got, want)
 	}
 }
+
+func TestDisplayHeaderControls(t *testing.T) {
+	// The encoded From name ends with BEL (0x07).
+	input := "From: =?ISO-8859-2?Q?Kov=E1cs_B=E9la=07?= <bela@example.org>\n" +
+		"Subject: =?UTF-8?Q?One=0D=0ATwo=1B?=\n" +
+		"X-Note: =?UTF-8?Q?One=09Two=00Three?=\n\n"
+	want := "From: Kovács Béla <bela@example.org>\nSubject:  OneTwo\nX-Note: One TwoThree\n"
+	if got := display(t, input, []string{"From", "Subject", "X-Note"}, false, false); got != want {
+		t.Errorf("display = %q; want %q", got, want)
+	}
+}
