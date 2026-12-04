@@ -13,7 +13,7 @@ import (
 	"github.com/emersion/go-message/mail"
 )
 
-func parseMail(r *mail.Reader, headers []string, printBody bool, digestMode bool) {
+func parseMail(w io.Writer, r *mail.Reader, headers []string, printBody bool, digestMode bool) {
 	h := &mail.Header{Header: r.Header.Header}
 
 	for _, header := range headers {
@@ -33,36 +33,36 @@ func parseMail(r *mail.Reader, headers []string, printBody bool, digestMode bool
 				addrlist = append(addrlist, name+" "+"<"+address.Address+">")
 			}
 			if len(addrlist) > 0 {
-				fmt.Print(header + ": ")
+				fmt.Fprint(w, header, ": ")
 				for i := 0; i < len(addrlist); i++ {
 					if i == len(addrlist)-1 {
-						fmt.Print(addrlist[i] + "\n")
+						fmt.Fprint(w, addrlist[i], "\n")
 					} else {
-						fmt.Print(addrlist[i] + ", ")
+						fmt.Fprint(w, addrlist[i], ", ")
 					}
 				}
 			}
 		case "date":
 			time, err := h.Date()
 			if err == nil {
-				fmt.Println("Date: ", time)
+				fmt.Fprintln(w, "Date: ", time)
 			}
 		case "subject":
 			subject, err := h.Subject()
 			if err == nil {
-				fmt.Println("Subject: ", subject)
+				fmt.Fprintln(w, "Subject: ", subject)
 			}
 		default:
 			text, err := h.Text(header)
 			if err != nil {
-				fmt.Println(err)
+				fmt.Fprintln(w, err)
 				continue
 			}
-			fmt.Println(header + ": " + text)
+			fmt.Fprint(w, header, ": ", text, "\n")
 		}
 	}
 	if printBody {
-		fmt.Print("\n-----------------------------------------\n\n")
+		fmt.Fprint(w, "\n-----------------------------------------\n\n")
 	}
 	for true {
 		part, err := r.NextPart()
@@ -75,16 +75,16 @@ func parseMail(r *mail.Reader, headers []string, printBody bool, digestMode bool
 			buf := new(strings.Builder)
 			_, err := io.Copy(buf, part.Body)
 			if err != nil {
-				fmt.Println(err)
+				fmt.Fprintln(w, err)
 			}
-			fmt.Println(buf.String())
+			fmt.Fprintln(w, buf.String())
 		} else if digestMode && contenttypestr == "message/rfc822" {
-			fmt.Print("\n **** message/rfc822 **** \n\n")
+			fmt.Fprint(w, "\n **** message/rfc822 **** \n\n")
 			reader, err := mail.CreateReader(part.Body)
 			if err != nil {
-				fmt.Println(err)
+				fmt.Fprintln(w, err)
 			}
-			parseMail(reader, headers, printBody, false)
+			parseMail(w, reader, headers, printBody, false)
 		}
 	}
 }
@@ -142,5 +142,5 @@ func main() {
 		}
 	}
 
-	parseMail(r, headers, printBody, digestMode)
+	parseMail(os.Stdout, r, headers, printBody, digestMode)
 }
