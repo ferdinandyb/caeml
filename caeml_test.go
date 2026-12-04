@@ -65,3 +65,12 @@ func TestDisplayRepeatedHeaders(t *testing.T) {
 		t.Errorf("display = %q; want %q", got, want)
 	}
 }
+
+func TestDisplayMissingAndEmptyHeaders(t *testing.T) {
+	input := "Cc:\nDate:\nX-Empty:\n\n"
+	want := "Cc: \nDate:  \nX-Empty: \n"
+	headers := []string{"Cc", "Date", "Subject", "X-Missing", "X-Empty"}
+	if got := display(t, input, headers, false, false); got != want {
+		t.Errorf("display = %q; want %q", got, want)
+	}
+}

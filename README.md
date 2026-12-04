@@ -23,7 +23,7 @@ go install github.com/ferdinandyb/caeml@latest
 - also print contents of any `message/rfc822` parts: `caeml -D test.eml` (respects `-O` and `-H` for these as well)
 
 Default header order is: `caeml -H "From,To,Cc,Bcc,Date,Subject"`
-If a header is empty it will not be displayed.
+Missing headers are omitted. Headers present with an empty value are displayed with no value.
 
 # Integration
 

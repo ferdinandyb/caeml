@@ -44,8 +44,11 @@ func formatMailbox(address *mail.Address) string {
 
 func headerValues(h *mail.Header, key string) ([]string, error) {
 	fields := h.FieldsByKey(key)
+	if fields.Len() == 0 {
+		return nil, nil
+	}
 	name := strings.ToLower(key)
-	var values []string
+	values := []string{}
 	for fields.Next() {
 		switch name {
 		case "from", "to", "cc", "bcc":
@@ -60,6 +63,10 @@ func headerValues(h *mail.Header, key string) ([]string, error) {
 				values = append(values, formatMailbox(address))
 			}
 		case "date":
+			if fields.Value() == "" {
+				values = append(values, "")
+				continue
+			}
 			date, err := netmail.ParseDate(fields.Value())
 			if err != nil {
 				return nil, err
@@ -79,14 +86,17 @@ func headerValues(h *mail.Header, key string) ([]string, error) {
 func parseMail(w io.Writer, r *mail.Reader, headers []string, printBody bool, digestMode bool) {
 	for _, header := range headers {
 		values, err := headerValues(&r.Header, header)
+		if values == nil && err == nil {
+			continue
+		}
 		value := strings.Join(values, ", ")
 		switch strings.ToLower(header) {
 		case "from", "to", "cc", "bcc":
-			if len(values) != 0 {
+			if err == nil {
 				fmt.Fprint(w, header, ": ", value, "\n")
 			}
 		case "date":
-			if len(values) != 0 {
+			if err == nil {
 				fmt.Fprintln(w, "Date: ", value)
 			}
 		case "subject":
