@@ -114,3 +114,14 @@ func TestDisplayDiagnostics(t *testing.T) {
 		t.Errorf("printError = %q; want %q", got, "bad linenext\n")
 	}
 }
+
+func TestDisplayMessageID(t *testing.T) {
+	input := "Message-ID: (comment) <bela@example.org>\n\n"
+	want := "Message-ID: bela@example.org\n"
+	if got := display(t, input, []string{"Message-ID"}, false, false); got != want {
+		t.Errorf("display = %q; want %q", got, want)
+	}
+	if got := display(t, "Message-ID:\n\n", []string{"Message-ID"}, false, false); got != "Message-ID: \n" {
+		t.Errorf("empty = %q; want %q", got, "Message-ID: \n")
+	}
+}

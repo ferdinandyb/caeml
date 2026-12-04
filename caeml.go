@@ -86,6 +86,22 @@ func headerValues(h *mail.Header, key string) ([]string, error) {
 				return nil, err
 			}
 			values = append(values, date.String())
+		case "message-id":
+			value := fields.Value()
+			if value == "" {
+				values = append(values, "")
+				continue
+			}
+			var field mail.Header
+			field.Set(key, value)
+			ids, err := field.MsgIDList(key)
+			if err != nil {
+				return nil, err
+			}
+			if len(ids) != 1 {
+				return nil, fmt.Errorf("expected one message ID")
+			}
+			values = append(values, sanitizeHeader(ids[0]))
 		default:
 			text, err := fields.Text()
 			if err != nil {
