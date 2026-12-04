@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	netmail "net/mail"
 	"os"
 	"strings"
 	"unicode"
@@ -41,47 +42,63 @@ func formatMailbox(address *mail.Address) string {
 	return name + " " + mailbox
 }
 
-func parseMail(w io.Writer, r *mail.Reader, headers []string, printBody bool, digestMode bool) {
-	h := &mail.Header{Header: r.Header.Header}
-
-	for _, header := range headers {
-		switch strings.ToLower(header) {
+func headerValues(h *mail.Header, key string) ([]string, error) {
+	fields := h.FieldsByKey(key)
+	name := strings.ToLower(key)
+	var values []string
+	for fields.Next() {
+		switch name {
 		case "from", "to", "cc", "bcc":
-			addrlist := []string{}
-			headerContent, err := h.AddressList(header)
-			if err != nil {
+			if fields.Value() == "" {
 				continue
 			}
-			for _, address := range headerContent {
-				addrlist = append(addrlist, formatMailbox(address))
+			addresses, err := mail.ParseAddressList(fields.Value())
+			if err != nil {
+				return nil, err
 			}
-			if len(addrlist) > 0 {
-				fmt.Fprint(w, header, ": ")
-				for i := 0; i < len(addrlist); i++ {
-					if i == len(addrlist)-1 {
-						fmt.Fprint(w, addrlist[i], "\n")
-					} else {
-						fmt.Fprint(w, addrlist[i], ", ")
-					}
-				}
+			for _, address := range addresses {
+				values = append(values, formatMailbox(address))
 			}
 		case "date":
-			time, err := h.Date()
-			if err == nil {
-				fmt.Fprintln(w, "Date: ", time)
+			date, err := netmail.ParseDate(fields.Value())
+			if err != nil {
+				return nil, err
+			}
+			values = append(values, date.String())
+		default:
+			text, err := fields.Text()
+			if err != nil {
+				return nil, err
+			}
+			values = append(values, sanitizeHeader(text))
+		}
+	}
+	return values, nil
+}
+
+func parseMail(w io.Writer, r *mail.Reader, headers []string, printBody bool, digestMode bool) {
+	for _, header := range headers {
+		values, err := headerValues(&r.Header, header)
+		value := strings.Join(values, ", ")
+		switch strings.ToLower(header) {
+		case "from", "to", "cc", "bcc":
+			if len(values) != 0 {
+				fmt.Fprint(w, header, ": ", value, "\n")
+			}
+		case "date":
+			if len(values) != 0 {
+				fmt.Fprintln(w, "Date: ", value)
 			}
 		case "subject":
-			subject, err := h.Subject()
 			if err == nil {
-				fmt.Fprintln(w, "Subject: ", sanitizeHeader(subject))
+				fmt.Fprintln(w, "Subject: ", value)
 			}
 		default:
-			text, err := h.Text(header)
 			if err != nil {
 				fmt.Fprintln(w, err)
 				continue
 			}
-			fmt.Fprint(w, header, ": ", sanitizeHeader(text), "\n")
+			fmt.Fprint(w, header, ": ", value, "\n")
 		}
 	}
 	if printBody {

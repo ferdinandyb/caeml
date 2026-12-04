@@ -56,3 +56,12 @@ func TestDisplayMailboxes(t *testing.T) {
 		t.Errorf("display = %q; want %q", got, want)
 	}
 }
+
+func TestDisplayRepeatedHeaders(t *testing.T) {
+	input := "Cc: bela@example.org\nCc: eszter@example.org, kata@example.org\n" +
+		"X-Note: One\n continued\nX-Note: Two\n\n"
+	want := "X-Note: One continued, Two\nCc: <bela@example.org>, <eszter@example.org>, <kata@example.org>\n"
+	if got := display(t, input, []string{"X-Note", "Cc"}, false, false); got != want {
+		t.Errorf("display = %q; want %q", got, want)
+	}
+}
