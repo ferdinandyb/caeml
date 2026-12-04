@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"fmt"
 	"io"
-	"mime"
 	"os"
 	"strings"
 	"unicode"
@@ -26,6 +25,22 @@ func sanitizeHeader(value string) string {
 	}, value)
 }
 
+const rfc5322Specials = `()<>[]:;@\,."`
+
+var escapeDisplayName = strings.NewReplacer(`\`, `\\`, `"`, `\"`)
+
+func formatMailbox(address *mail.Address) string {
+	mailbox := (&mail.Address{Address: sanitizeHeader(address.Address)}).String()
+	name := sanitizeHeader(address.Name)
+	if name == "" {
+		return mailbox
+	}
+	if strings.ContainsAny(name, rfc5322Specials) {
+		name = `"` + escapeDisplayName.Replace(name) + `"`
+	}
+	return name + " " + mailbox
+}
+
 func parseMail(w io.Writer, r *mail.Reader, headers []string, printBody bool, digestMode bool) {
 	h := &mail.Header{Header: r.Header.Header}
 
@@ -38,12 +53,7 @@ func parseMail(w io.Writer, r *mail.Reader, headers []string, printBody bool, di
 				continue
 			}
 			for _, address := range headerContent {
-				dec := new(mime.WordDecoder)
-				name, err := dec.DecodeHeader(address.Name)
-				if err != nil {
-					continue
-				}
-				addrlist = append(addrlist, sanitizeHeader(name+" "+"<"+address.Address+">"))
+				addrlist = append(addrlist, formatMailbox(address))
 			}
 			if len(addrlist) > 0 {
 				fmt.Fprint(w, header, ": ")

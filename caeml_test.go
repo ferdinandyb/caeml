@@ -44,3 +44,15 @@ func TestDisplayHeaderControls(t *testing.T) {
 		t.Errorf("display = %q; want %q", got, want)
 	}
 }
+
+func TestDisplayMailboxes(t *testing.T) {
+	input := "From: =?ISO-8859-2?Q?Kov=E1cs=2C_B=E9la?= <bela@example.org>\n" +
+		`To: "Dr. Nagy Éva" <eva@example.org>, "Kis István \"Pista\\Pisti\"" <istvan@example.org>, ` +
+		`"borbala kata"@example.org` + "\n\n"
+	want := `From: "Kovács, Béla" <bela@example.org>` + "\n" +
+		`To: "Dr. Nagy Éva" <eva@example.org>, "Kis István \"Pista\\Pisti\"" <istvan@example.org>, ` +
+		`<"borbala kata"@example.org>` + "\n"
+	if got := display(t, input, []string{"From", "To"}, false, false); got != want {
+		t.Errorf("display = %q; want %q", got, want)
+	}
+}
