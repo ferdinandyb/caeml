@@ -35,6 +35,10 @@ func sanitizeBody(body string) string {
 	}, body)
 }
 
+func printError(w io.Writer, err error) {
+	fmt.Fprintln(w, sanitizeHeader(err.Error()))
+}
+
 const rfc5322Specials = `()<>[]:;@\,."`
 
 var escapeDisplayName = strings.NewReplacer(`\`, `\\`, `"`, `\"`)
@@ -92,31 +96,23 @@ func headerValues(h *mail.Header, key string) ([]string, error) {
 	return values, nil
 }
 
-func parseMail(w io.Writer, r *mail.Reader, headers []string, printBody bool, digestMode bool) {
+func parseMail(w, errW io.Writer, r *mail.Reader, headers []string, printBody bool, digestMode bool) {
 	for _, header := range headers {
 		values, err := headerValues(&r.Header, header)
-		if values == nil && err == nil {
+		if err != nil {
+			printError(errW, fmt.Errorf("%s: %w", header, err))
+			continue
+		}
+		if values == nil {
 			continue
 		}
 		value := strings.Join(values, ", ")
 		switch strings.ToLower(header) {
-		case "from", "to", "cc", "bcc":
-			if err == nil {
-				fmt.Fprint(w, header, ": ", value, "\n")
-			}
 		case "date":
-			if err == nil {
-				fmt.Fprintln(w, "Date: ", value)
-			}
+			fmt.Fprintln(w, "Date: ", value)
 		case "subject":
-			if err == nil {
-				fmt.Fprintln(w, "Subject: ", value)
-			}
+			fmt.Fprintln(w, "Subject: ", value)
 		default:
-			if err != nil {
-				fmt.Fprintln(w, err)
-				continue
-			}
 			fmt.Fprint(w, header, ": ", value, "\n")
 		}
 	}
@@ -125,7 +121,11 @@ func parseMail(w io.Writer, r *mail.Reader, headers []string, printBody bool, di
 	}
 	for true {
 		part, err := r.NextPart()
+		if err == io.EOF {
+			break
+		}
 		if err != nil {
+			printError(errW, err)
 			break
 		}
 		contenttype := part.Header.Get("Content-Type")
@@ -134,16 +134,16 @@ func parseMail(w io.Writer, r *mail.Reader, headers []string, printBody bool, di
 			buf := new(strings.Builder)
 			_, err := io.Copy(buf, part.Body)
 			if err != nil {
-				fmt.Fprintln(w, err)
+				printError(errW, err)
 			}
 			fmt.Fprintln(w, sanitizeBody(buf.String()))
 		} else if digestMode && contenttypestr == "message/rfc822" {
 			fmt.Fprint(w, "\n **** message/rfc822 **** \n\n")
 			reader, err := mail.CreateReader(part.Body)
 			if err != nil {
-				fmt.Fprintln(w, err)
+				printError(errW, err)
 			}
-			parseMail(w, reader, headers, printBody, false)
+			parseMail(w, errW, reader, headers, printBody, false)
 		}
 	}
 }
@@ -156,7 +156,7 @@ func main() {
 
 	opts, optind, err := getopt.Getopts(args, "H:OD")
 	if err != nil {
-		fmt.Println(err)
+		printError(os.Stderr, err)
 		os.Exit(1)
 	}
 
@@ -180,13 +180,13 @@ func main() {
 		path := strings.Join(args[optind:], " ")
 		f, err := os.Open(path)
 		if err != nil {
-			fmt.Println(err)
+			printError(os.Stderr, err)
 			os.Exit(1)
 		}
 		var readerr error
 		r, readerr = mail.CreateReader(f)
 		if readerr != nil {
-			fmt.Println(readerr)
+			printError(os.Stderr, readerr)
 			f.Close()
 			os.Exit(1)
 		}
@@ -196,10 +196,10 @@ func main() {
 		reader := bufio.NewReader(os.Stdin)
 		r, readerr = mail.CreateReader(reader)
 		if readerr != nil {
-			fmt.Println(readerr)
+			printError(os.Stderr, readerr)
 			os.Exit(1)
 		}
 	}
 
-	parseMail(os.Stdout, r, headers, printBody, digestMode)
+	parseMail(os.Stdout, os.Stderr, r, headers, printBody, digestMode)
 }

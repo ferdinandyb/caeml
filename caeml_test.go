@@ -1,21 +1,31 @@
 package main
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
 	"github.com/emersion/go-message/mail"
 )
 
-func display(t *testing.T, input string, headers []string, body, digest bool) string {
+func displayErr(t *testing.T, input string, headers []string, body, digest bool) (string, string) {
 	t.Helper()
 	r, err := mail.CreateReader(strings.NewReader(input))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var out strings.Builder
-	parseMail(&out, r, headers, body, digest)
-	return out.String()
+	var out, errOut strings.Builder
+	parseMail(&out, &errOut, r, headers, body, digest)
+	return out.String(), errOut.String()
+}
+
+func display(t *testing.T, input string, headers []string, body, digest bool) string {
+	t.Helper()
+	out, errOut := displayErr(t, input, headers, body, digest)
+	if errOut != "" {
+		t.Fatalf("unexpected stderr: %q", errOut)
+	}
+	return out
 }
 
 func TestDisplayDigest(t *testing.T) {
@@ -81,5 +91,26 @@ func TestDisplayBodyControls(t *testing.T) {
 	want := "\n-----------------------------------------\n\nFirst\n\n\tSecondThird\u200d\n"
 	if got := display(t, input, nil, true, false); got != want {
 		t.Errorf("display = %q; want %q", got, want)
+	}
+}
+
+func TestDisplayDiagnostics(t *testing.T) {
+	input := "From: not-an-address\nDate: someday\nSubject: Ebéd\n" +
+		"Content-Type: multipart/mixed; boundary=mixed\n\n" +
+		"--mixed\nContent-Type: text/plain\n\nJó étvágyat!\n"
+	got, errOut := displayErr(t, input, []string{"From", "Date", "Subject"}, true, false)
+	want := "Subject:  Ebéd\n\n-----------------------------------------\n\nJó étvágyat!\n"
+	if got != want {
+		t.Errorf("display = %q; want %q", got, want)
+	}
+	for _, wantErr := range []string{"From:", "Date:", "unexpected EOF", "NextPart"} {
+		if !strings.Contains(errOut, wantErr) {
+			t.Errorf("stderr = %q; want %q", errOut, wantErr)
+		}
+	}
+	var sanitized strings.Builder
+	printError(&sanitized, errors.New("bad\x1b\x07\tline\nnext"))
+	if got := sanitized.String(); got != "bad linenext\n" {
+		t.Errorf("printError = %q; want %q", got, "bad linenext\n")
 	}
 }
