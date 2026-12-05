@@ -150,6 +150,9 @@ func parseMail(w, errW io.Writer, r *mail.Reader, headers []string, printBody bo
 			break
 		}
 		contenttype := part.Header.Get("Content-Type")
+		if contenttype == "" {
+			contenttype = "text/plain"
+		}
 		contenttypestr := strings.ToLower(strings.Split(contenttype, ";")[0])
 		if printBody && contenttypestr == "text/plain" {
 			buf := new(strings.Builder)

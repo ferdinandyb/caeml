@@ -168,3 +168,11 @@ func TestPickHeaderErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestDisplayDefaultContentType(t *testing.T) {
+	input := "Subject: Re: Ebéd\n\nJó étvágyat!"
+	want := "\n-----------------------------------------\n\nJó étvágyat!\n"
+	if got := display(t, input, nil, true, false); got != want {
+		t.Errorf("display = %q; want %q", got, want)
+	}
+}
