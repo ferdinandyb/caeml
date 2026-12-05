@@ -154,7 +154,8 @@ func parseMail(w, errW io.Writer, r *mail.Reader, headers []string, printBody bo
 			contenttype = "text/plain"
 		}
 		contenttypestr := strings.ToLower(strings.Split(contenttype, ";")[0])
-		if printBody && contenttypestr == "text/plain" {
+		_, inline := part.Header.(*mail.InlineHeader)
+		if printBody && inline && contenttypestr == "text/plain" {
 			buf := new(strings.Builder)
 			_, err := io.Copy(buf, part.Body)
 			if err != nil {

@@ -176,3 +176,13 @@ func TestDisplayDefaultContentType(t *testing.T) {
 		t.Errorf("display = %q; want %q", got, want)
 	}
 }
+
+func TestDisplaySkipTextAttachments(t *testing.T) {
+	input := "Content-Type: multipart/mixed; boundary=mixed\n\n" +
+		"--mixed\nContent-Type: text/plain\n\nEbéd\n" +
+		"--mixed\nContent-Type: text/plain\nContent-Disposition: attachment; filename=\"jegyzet.txt\"\n\nTitkos\n--mixed--\n"
+	want := "\n-----------------------------------------\n\nEbéd\n"
+	if got := display(t, input, nil, true, false); got != want {
+		t.Errorf("display = %q; want %q", got, want)
+	}
+}
