@@ -192,3 +192,17 @@ func TestDisplayAttachments(t *testing.T) {
 		t.Errorf("digest headers only = %q; want %q", got, wantDigestHeaders)
 	}
 }
+
+func TestDisplayMalformedDigest(t *testing.T) {
+	input := "Content-Type: multipart/mixed; boundary=mixed\n\n" +
+		"--mixed\nContent-Type: message/rfc822\n\nmalformed header\n\n" +
+		"--mixed\nContent-Type: text/plain\n\nEbéd\n--mixed--\n"
+	want := "\n-----------------------------------------\n\n\n **** message/rfc822 **** \n\nEbéd\n"
+	got, errOut := displayErr(t, input, nil, true, true)
+	if got != want {
+		t.Errorf("display = %q; want %q", got, want)
+	}
+	if !strings.Contains(errOut, "malformed") {
+		t.Errorf("stderr = %q; want malformed error", errOut)
+	}
+}

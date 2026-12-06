@@ -169,7 +169,9 @@ func parseMail(w, errW io.Writer, r *mail.Reader, headers []string, printBody bo
 			if err != nil {
 				printError(errW, err)
 			}
-			parseMail(w, errW, reader, headers, printBody, false)
+			if reader != nil {
+				parseMail(w, errW, reader, headers, printBody, false)
+			}
 		} else if printBody {
 			if ah, ok := part.Header.(*mail.AttachmentHeader); ok {
 				name, _ := ah.Filename()
