@@ -256,7 +256,7 @@ func main() {
 	args := make([]string, len(os.Args))
 	copy(args, os.Args)
 
-	opts, optind, err := getopt.Getopts(args, "H:ODp:")
+	opts, optind, err := getopt.Getopts(args, "H:ODjp:")
 	if err != nil {
 		printError(os.Stderr, err)
 		os.Exit(1)
@@ -265,6 +265,7 @@ func main() {
 	headers := []string{"From", "To", "Cc", "Bcc", "Date", "Subject"}
 	printBody := true
 	digestMode := false
+	jsonOutput := false
 	var pick bool
 	var key string
 	for _, opt := range opts {
@@ -277,6 +278,8 @@ func main() {
 			printBody = false
 		} else if opt.Option == 'D' {
 			digestMode = true
+		} else if opt.Option == 'j' {
+			jsonOutput = true
 		} else if opt.Option == 'p' {
 			pick = true
 			key = opt.Value
@@ -313,5 +316,12 @@ func main() {
 		}
 	}
 
+	if jsonOutput {
+		if err := writeJSON(os.Stdout, os.Stderr, r, headers, printBody, digestMode); err != nil {
+			printError(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	parseMail(os.Stdout, os.Stderr, r, headers, printBody, digestMode)
 }

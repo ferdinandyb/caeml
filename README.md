@@ -22,6 +22,7 @@ go install github.com/ferdinandyb/caeml@latest
 - print only headers: `caeml -O test.eml`
 - also print contents of any `message/rfc822` parts: `caeml -D test.eml` (respects `-O` and `-H` for these as well)
 - extract a header from one message: `caeml -p From test.eml`
+- print structured JSON: `caeml -j test.eml`
 
 Default header order is: `caeml -H "From,To,Cc,Bcc,Date,Subject"`
 Missing headers are omitted. Headers present with an empty value are displayed with no value.
@@ -32,6 +33,16 @@ as `-H`. For example, `-p Message-ID` prints the ID without angle brackets. A
 present but empty field prints an empty line. A missing or invalid field,
 malformed header block, or mbox input returns a non-zero status and writes only
 to stderr. `-p` cannot be combined with other options.
+
+`-j` outputs structured JSON honoring `-H`, `-O`, and `-D`. `headers` maps
+lowercase header names to arrays of values. `parts` lists all leaf MIME parts in
+message order with `type`, `disposition` (`"inline"` or `"attachment"`), and
+optional `filename`. Only inline `text/plain` parts include `content`. With
+`-D`, `message/rfc822` parts also include a nested `message` object using the
+same structure (one level deep). `-O` omits `parts` (or keeps only
+`message/rfc822` parts with their headers when combined with `-D`). Like text
+output, `-j` reports header, charset, and part errors to stderr and still emits
+valid JSON for the rest of the message.
 
 # Integration
 
