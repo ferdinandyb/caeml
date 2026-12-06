@@ -210,3 +210,20 @@ func TestNextPartFallbacks(t *testing.T) {
 		t.Errorf("display = %q; want %q", got, want)
 	}
 }
+
+func TestDisplayUnknownCharset(t *testing.T) {
+	input := "Subject: =?x-bogus?Q?Eb=E9d?=\nContent-Type: multipart/mixed; boundary=mixed\n\n" +
+		"--mixed\nContent-Type: text/html; charset=x-bogus\n\n<p>html</p>\n" +
+		"--mixed\nContent-Type: text/plain; charset=x-bogus\n\nLeves\n" +
+		"--mixed\nContent-Type: text/plain; charset=UTF-8\n\nDesszert\n" +
+		"--mixed\nContent-Type: application/pdf\nContent-Disposition: attachment; filename=\"menü.pdf\"\n\npdf\n--mixed--\n"
+	got, errOut := displayErr(t, input, []string{"Subject"}, true, false)
+	want := "Subject:  =?x-bogus?Q?Eb=E9d?=\n\n-----------------------------------------\n\nLeves\nDesszert\n\n" +
+		"Attachments:\n- menü.pdf (application/pdf)\n"
+	if got != want {
+		t.Errorf("display = %q; want %q", got, want)
+	}
+	if !strings.Contains(errOut, "x-bogus") {
+		t.Errorf("stderr = %q; want unknown charset warning", errOut)
+	}
+}

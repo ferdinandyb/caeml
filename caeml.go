@@ -108,7 +108,7 @@ func headerValues(h *mail.Header, key string) ([]string, error) {
 			values = append(values, sanitizeHeader(ids[0]))
 		default:
 			text, err := fields.Text()
-			if err != nil {
+			if err != nil && !message.IsUnknownCharset(err) {
 				return nil, err
 			}
 			values = append(values, sanitizeHeader(text))
@@ -148,7 +148,9 @@ func parseMail(w, errW io.Writer, r *mail.Reader, headers []string, printBody bo
 		}
 		if err != nil {
 			printError(errW, err)
-			break
+			if !message.IsUnknownCharset(err) {
+				break
+			}
 		}
 		if printBody && !part.attachment && part.mediaType == "text/plain" {
 			text, err := readBody(part.body)
@@ -189,9 +191,9 @@ type mailPart struct {
 }
 
 func nextPart(r *mail.Reader) (mailPart, error) {
-	part, err := r.NextPart()
-	if err != nil {
-		return mailPart{}, err
+	part, partErr := r.NextPart()
+	if part == nil {
+		return mailPart{}, partErr
 	}
 	var hdr message.Header
 	var attachment bool
@@ -218,7 +220,7 @@ func nextPart(r *mail.Reader) (mailPart, error) {
 		attachment: attachment,
 		filename:   sanitizeHeader(filename),
 		body:       part.Body,
-	}, nil
+	}, partErr
 }
 
 func readBody(body io.Reader) (string, error) {
@@ -306,7 +308,9 @@ func main() {
 	r, err := mail.CreateReader(input)
 	if err != nil {
 		printError(os.Stderr, err)
-		os.Exit(1)
+		if r == nil || !message.IsUnknownCharset(err) {
+			os.Exit(1)
+		}
 	}
 
 	parseMail(os.Stdout, os.Stderr, r, headers, printBody, digestMode)
