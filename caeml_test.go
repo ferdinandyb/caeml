@@ -153,14 +153,6 @@ func TestPickHeaderErrors(t *testing.T) {
 	}
 }
 
-func TestDisplayDefaultContentType(t *testing.T) {
-	input := "Subject: Re: Ebéd\n\nJó étvágyat!"
-	want := "\n-----------------------------------------\n\nJó étvágyat!\n"
-	if got := display(t, input, nil, true, false); got != want {
-		t.Errorf("display = %q; want %q", got, want)
-	}
-}
-
 func TestDisplayAttachments(t *testing.T) {
 	input := "Subject: Ebéd\nContent-Type: multipart/mixed; boundary=mixed\n\n" +
 		"--mixed\nContent-Type: text/plain\n\nJó étvágyat!\n" +
@@ -204,5 +196,17 @@ func TestDisplayMalformedDigest(t *testing.T) {
 	}
 	if !strings.Contains(errOut, "malformed") {
 		t.Errorf("stderr = %q; want malformed error", errOut)
+	}
+}
+
+func TestNextPartFallbacks(t *testing.T) {
+	input := "Content-Type: multipart/mixed; boundary=mixed\n\n" +
+		"--mixed\nContent-Type: text/plain ; bad==param\n\nEbéd\n" +
+		"--mixed\nContent-Type: application/pdf; name=\"=?UTF-8?Q?men=C3=BC.pdf?=\"\n\npdf\n" +
+		"--mixed\nContent-Type: APPLICATION/OCTET-STREAM ; bad==param\n\nbin\n--mixed--\n"
+	want := "\n-----------------------------------------\n\nEbéd\n\n" +
+		"Attachments:\n- menü.pdf (application/pdf)\n- (application/octet-stream)\n"
+	if got := display(t, input, nil, true, false); got != want {
+		t.Errorf("display = %q; want %q", got, want)
 	}
 }

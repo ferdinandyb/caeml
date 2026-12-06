@@ -142,7 +142,7 @@ func parseMail(w, errW io.Writer, r *mail.Reader, headers []string, printBody bo
 	}
 	var attachments []string
 	for printBody || digestMode {
-		part, err := r.NextPart()
+		part, err := nextPart(r)
 		if err == io.EOF {
 			break
 		}
@@ -150,37 +150,26 @@ func parseMail(w, errW io.Writer, r *mail.Reader, headers []string, printBody bo
 			printError(errW, err)
 			break
 		}
-		contenttype := part.Header.Get("Content-Type")
-		if contenttype == "" {
-			contenttype = "text/plain"
-		}
-		contenttypestr := sanitizeHeader(strings.TrimSpace(strings.ToLower(strings.Split(contenttype, ";")[0])))
-		_, inline := part.Header.(*mail.InlineHeader)
-		if printBody && inline && contenttypestr == "text/plain" {
-			buf := new(strings.Builder)
-			_, err := io.Copy(buf, part.Body)
+		if printBody && !part.attachment && part.mediaType == "text/plain" {
+			text, err := readBody(part.body)
 			if err != nil {
 				printError(errW, err)
 			}
-			fmt.Fprintln(w, sanitizeBody(buf.String()))
-		} else if digestMode && contenttypestr == "message/rfc822" {
+			fmt.Fprintln(w, text)
+		} else if digestMode && part.mediaType == "message/rfc822" {
 			fmt.Fprint(w, "\n **** message/rfc822 **** \n\n")
-			reader, err := mail.CreateReader(part.Body)
+			reader, err := mail.CreateReader(part.body)
 			if err != nil {
 				printError(errW, err)
 			}
 			if reader != nil {
 				parseMail(w, errW, reader, headers, printBody, false)
 			}
-		} else if printBody {
-			if ah, ok := part.Header.(*mail.AttachmentHeader); ok {
-				name, _ := ah.Filename()
-				name = sanitizeHeader(name)
-				if name != "" {
-					attachments = append(attachments, fmt.Sprintf("- %s (%s)", name, contenttypestr))
-				} else {
-					attachments = append(attachments, fmt.Sprintf("- (%s)", contenttypestr))
-				}
+		} else if printBody && part.attachment {
+			if part.filename != "" {
+				attachments = append(attachments, fmt.Sprintf("- %s (%s)", part.filename, part.mediaType))
+			} else {
+				attachments = append(attachments, fmt.Sprintf("- (%s)", part.mediaType))
 			}
 		}
 	}
@@ -190,6 +179,52 @@ func parseMail(w, errW io.Writer, r *mail.Reader, headers []string, printBody bo
 			fmt.Fprintln(w, item)
 		}
 	}
+}
+
+type mailPart struct {
+	mediaType  string
+	attachment bool
+	filename   string
+	body       io.Reader
+}
+
+func nextPart(r *mail.Reader) (mailPart, error) {
+	part, err := r.NextPart()
+	if err != nil {
+		return mailPart{}, err
+	}
+	var hdr message.Header
+	var attachment bool
+	switch h := part.Header.(type) {
+	case *mail.AttachmentHeader:
+		hdr = h.Header
+		attachment = true
+	case *mail.InlineHeader:
+		hdr = h.Header
+	}
+	mediaType, params, err := hdr.ContentType()
+	if err != nil {
+		mediaType, _, _ = strings.Cut(mediaType, ";")
+		mediaType = strings.ToLower(strings.TrimSpace(mediaType))
+	}
+	mediaType = sanitizeHeader(mediaType)
+	_, dispParams, _ := hdr.ContentDisposition()
+	filename := dispParams["filename"]
+	if filename == "" {
+		filename = params["name"]
+	}
+	return mailPart{
+		mediaType:  mediaType,
+		attachment: attachment,
+		filename:   sanitizeHeader(filename),
+		body:       part.Body,
+	}, nil
+}
+
+func readBody(body io.Reader) (string, error) {
+	var buf strings.Builder
+	_, err := io.Copy(&buf, body)
+	return sanitizeBody(buf.String()), err
 }
 
 func pickHeader(w io.Writer, input io.Reader, key string) error {
