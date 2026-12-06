@@ -28,22 +28,6 @@ func display(t *testing.T, input string, headers []string, body, digest bool) st
 	return out
 }
 
-func TestDisplayDigest(t *testing.T) {
-	input := "From: =?ISO-8859-2?Q?Kov=E1cs_B=E9la?= <bela@example.org>\n" +
-		"Subject: Forwarded\n" +
-		"Content-Type: multipart/mixed; boundary=mixed\n\n" +
-		"--mixed\nContent-Type: text/plain\n\nSee below.\n" +
-		"--mixed\nContent-Type: message/rfc822\n\n" +
-		"Subject: Original\nContent-Type: text/plain\n\nHello!\n--mixed--\n"
-	want := "Subject:  Forwarded\nFrom: Kovács Béla <bela@example.org>\n" +
-		"\n-----------------------------------------\n\nSee below.\n" +
-		"\n **** message/rfc822 **** \n\nSubject:  Original\n" +
-		"\n-----------------------------------------\n\nHello!\n"
-	if got := display(t, input, []string{"Subject", "From"}, true, true); got != want {
-		t.Errorf("display = %q; want %q", got, want)
-	}
-}
-
 func TestDisplayHeaderControls(t *testing.T) {
 	// The encoded From name ends with BEL (0x07).
 	input := "From: =?ISO-8859-2?Q?Kov=E1cs_B=E9la=07?= <bela@example.org>\n" +
@@ -177,12 +161,34 @@ func TestDisplayDefaultContentType(t *testing.T) {
 	}
 }
 
-func TestDisplaySkipTextAttachments(t *testing.T) {
-	input := "Content-Type: multipart/mixed; boundary=mixed\n\n" +
-		"--mixed\nContent-Type: text/plain\n\nEbéd\n" +
-		"--mixed\nContent-Type: text/plain\nContent-Disposition: attachment; filename=\"jegyzet.txt\"\n\nTitkos\n--mixed--\n"
-	want := "\n-----------------------------------------\n\nEbéd\n"
-	if got := display(t, input, nil, true, false); got != want {
-		t.Errorf("display = %q; want %q", got, want)
+func TestDisplayAttachments(t *testing.T) {
+	input := "Subject: Ebéd\nContent-Type: multipart/mixed; boundary=mixed\n\n" +
+		"--mixed\nContent-Type: text/plain\n\nJó étvágyat!\n" +
+		"--mixed\nContent-Type: text/html\n\n<p>Jó étvágyat!</p>\n" +
+		"--mixed\nContent-Type: image/png\nContent-Disposition: inline; filename=\"logo.png\"\n\npng\n" +
+		"--mixed\nContent-Type: application/pdf\nContent-Disposition: attachment; filename=\"=?UTF-8?Q?men=C3=BC=07.pdf?=\"\n\npdf\n" +
+		"--mixed\nContent-Type: application/octet-stream\n\nbin\n" +
+		"--mixed\nContent-Type: message/rfc822\n\nSubject: Vacsora\nContent-Type: multipart/mixed; boundary=inner\n\n" +
+		"--inner\nContent-Type: text/plain\n\nLeves\n" +
+		"--inner\nContent-Type: text/plain\nContent-Disposition: attachment; filename=\"recept.txt\"\n\nSó\n--inner--\n" +
+		"--mixed--\n"
+	want := "Subject:  Ebéd\n\n-----------------------------------------\n\nJó étvágyat!\n\n" +
+		"Attachments:\n- menü.pdf (application/pdf)\n- (application/octet-stream)\n- (message/rfc822)\n"
+	if got := display(t, input, []string{"Subject"}, true, false); got != want {
+		t.Errorf("default = %q; want %q", got, want)
+	}
+	wantDigest := "Subject:  Ebéd\n\n-----------------------------------------\n\nJó étvágyat!\n" +
+		"\n **** message/rfc822 **** \n\nSubject:  Vacsora\n\n-----------------------------------------\n\nLeves\n\n" +
+		"Attachments:\n- recept.txt (text/plain)\n\n" +
+		"Attachments:\n- menü.pdf (application/pdf)\n- (application/octet-stream)\n"
+	if got := display(t, input, []string{"Subject"}, true, true); got != wantDigest {
+		t.Errorf("digest = %q; want %q", got, wantDigest)
+	}
+	if got := display(t, input, []string{"Subject"}, false, false); got != "Subject:  Ebéd\n" {
+		t.Errorf("headers only = %q; want headers only", got)
+	}
+	wantDigestHeaders := "Subject:  Ebéd\n\n **** message/rfc822 **** \n\nSubject:  Vacsora\n"
+	if got := display(t, input, []string{"Subject"}, false, true); got != wantDigestHeaders {
+		t.Errorf("digest headers only = %q; want %q", got, wantDigestHeaders)
 	}
 }

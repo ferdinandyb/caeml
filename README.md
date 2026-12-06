@@ -25,6 +25,7 @@ go install github.com/ferdinandyb/caeml@latest
 
 Default header order is: `caeml -H "From,To,Cc,Bcc,Date,Subject"`
 Missing headers are omitted. Headers present with an empty value are displayed with no value.
+Attachments are listed at the end unless `-O` is set.
 
 `-p` prints the selected header without the field name, using the same format
 as `-H`. For example, `-p Message-ID` prints the ID without angle brackets. A

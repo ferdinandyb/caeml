@@ -140,7 +140,8 @@ func parseMail(w, errW io.Writer, r *mail.Reader, headers []string, printBody bo
 	if printBody {
 		fmt.Fprint(w, "\n-----------------------------------------\n\n")
 	}
-	for true {
+	var attachments []string
+	for printBody || digestMode {
 		part, err := r.NextPart()
 		if err == io.EOF {
 			break
@@ -153,7 +154,7 @@ func parseMail(w, errW io.Writer, r *mail.Reader, headers []string, printBody bo
 		if contenttype == "" {
 			contenttype = "text/plain"
 		}
-		contenttypestr := strings.ToLower(strings.Split(contenttype, ";")[0])
+		contenttypestr := sanitizeHeader(strings.TrimSpace(strings.ToLower(strings.Split(contenttype, ";")[0])))
 		_, inline := part.Header.(*mail.InlineHeader)
 		if printBody && inline && contenttypestr == "text/plain" {
 			buf := new(strings.Builder)
@@ -169,6 +170,22 @@ func parseMail(w, errW io.Writer, r *mail.Reader, headers []string, printBody bo
 				printError(errW, err)
 			}
 			parseMail(w, errW, reader, headers, printBody, false)
+		} else if printBody {
+			if ah, ok := part.Header.(*mail.AttachmentHeader); ok {
+				name, _ := ah.Filename()
+				name = sanitizeHeader(name)
+				if name != "" {
+					attachments = append(attachments, fmt.Sprintf("- %s (%s)", name, contenttypestr))
+				} else {
+					attachments = append(attachments, fmt.Sprintf("- (%s)", contenttypestr))
+				}
+			}
+		}
+	}
+	if len(attachments) > 0 {
+		fmt.Fprintln(w, "\nAttachments:")
+		for _, item := range attachments {
+			fmt.Fprintln(w, item)
 		}
 	}
 }
