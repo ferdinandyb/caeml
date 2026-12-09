@@ -19,20 +19,26 @@ type jsonPart struct {
 }
 
 type jsonMessage struct {
-	Headers map[string][]string `json:"headers"`
-	Parts   []jsonPart          `json:"parts,omitempty"`
+	Headers map[string]any `json:"headers"`
+	Parts   []jsonPart     `json:"parts,omitempty"`
 }
 
 func collectJSON(errW io.Writer, r *mail.Reader, headers []string, printBody, digestMode bool) jsonMessage {
-	result := jsonMessage{Headers: map[string][]string{}}
+	result := jsonMessage{Headers: map[string]any{}}
 	for _, name := range headers {
-		values, err := headerValues(&r.Header, name)
+		values, err := headerValues(errW, &r.Header, name)
 		if err != nil {
 			printError(errW, fmt.Errorf("%s: %w", name, err))
 			continue
 		}
-		if values != nil {
-			result.Headers[strings.ToLower(name)] = values
+		if values == nil {
+			continue
+		}
+		name = strings.ToLower(name)
+		if singleValueHeader(name) {
+			result.Headers[name] = strings.Join(values, "")
+		} else {
+			result.Headers[name] = values
 		}
 	}
 	for printBody || digestMode {

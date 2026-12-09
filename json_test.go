@@ -35,8 +35,8 @@ func TestWriteJSON(t *testing.T) {
 	}{
 		{"body", true, false, `{` + selected + `,"parts":[` + prefix + attached + `}` + suffix + `]}`},
 		{"headers only", false, false, `{` + selected + `}`},
-		{"digest", true, true, `{` + selected + `,"parts":[` + prefix + attached + `,"message":{"headers":{"subject":["Vacsora"]},"parts":[{"type":"text/plain","disposition":"inline","content":"Jó étvágyat!"},{"type":"text/plain","disposition":"attachment","filename":"recept.txt"}]}}` + suffix + `]}`},
-		{"digest headers only", false, true, `{` + selected + `,"parts":[` + attached + `,"message":{"headers":{"subject":["Vacsora"]}}}]}`},
+		{"digest", true, true, `{` + selected + `,"parts":[` + prefix + attached + `,"message":{"headers":{"subject":"Vacsora"},"parts":[{"type":"text/plain","disposition":"inline","content":"Jó étvágyat!"},{"type":"text/plain","disposition":"attachment","filename":"recept.txt"}]}}` + suffix + `]}`},
+		{"digest headers only", false, true, `{` + selected + `,"parts":[` + attached + `,"message":{"headers":{"subject":"Vacsora"}}}]}`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			r, err := mail.CreateReader(strings.NewReader(input))
@@ -64,7 +64,7 @@ func TestWriteJSON(t *testing.T) {
 		if err := writeJSON(&out, &errOut, r, []string{"Subject"}, true, false); err != nil {
 			t.Fatal(err)
 		}
-		want := `{"headers":{"subject":["Ebéd"]},"parts":[{"type":"text/plain","disposition":"inline","content":""}]}` + "\n"
+		want := `{"headers":{"subject":"Ebéd"},"parts":[{"type":"text/plain","disposition":"inline","content":""}]}` + "\n"
 		if out.String() != want || errOut.Len() != 0 {
 			t.Errorf("output = %s, stderr = %q; want %s", out.String(), errOut.String(), want)
 		}
@@ -85,8 +85,29 @@ func TestWriteJSONBestEffort(t *testing.T) {
 			input:    "Date: someday\nSubject: Ebéd\n\nJó étvágyat!",
 			headers:  []string{"Date", "Subject"},
 			body:     true,
-			want:     `{"headers":{"subject":["Ebéd"]},"parts":[{"type":"text/plain","disposition":"inline","content":"Jó étvágyat!"}]}`,
+			want:     `{"headers":{"subject":"Ebéd"},"parts":[{"type":"text/plain","disposition":"inline","content":"Jó étvágyat!"}]}`,
 			wantErrs: []string{"Date:"},
+		},
+		{
+			name: "duplicate singleton values",
+			input: "Message-ID: <first@example.org>\nMessage-Id: <second@example.org>\n" +
+				"Subject:\nSubject: Second subject\nSender: first@example.org, second@example.org\n" +
+				"List-Id: Example <list.example.org>\n\n",
+			headers:  []string{"message-id", "Subject", "Sender", "List-ID"},
+			want:     `{"headers":{"list-id":"Example <list.example.org>","message-id":"first@example.org","sender":"<first@example.org>","subject":""}}`,
+			wantErrs: []string{"message-id: multiple fields", "Subject: multiple fields", "Sender: multiple values"},
+		},
+		{
+			name: "message IDs in other headers",
+			input: "Content-ID: <part@example.org>\nOriginal-Message-ID: <original@example.org>\n" +
+				"In-Reply-To: <parent@example.org>\nReferences: <root@example.org>\n <parent@example.org>\n" +
+				"Resent-Message-ID: <first@example.org> <extra@example.org>\nResent-Message-Id: <second@example.org>\n" +
+				"Supersedes: <one@example.org> <two@example.org>\n\n",
+			headers: []string{"Content-ID", "Original-Message-ID", "In-Reply-To", "References", "Resent-Message-ID", "Supersedes"},
+			want: `{"headers":{"content-id":"part@example.org","in-reply-to":["parent@example.org"],` +
+				`"original-message-id":"original@example.org","references":["root@example.org","parent@example.org"],` +
+				`"resent-message-id":["first@example.org","second@example.org"],"supersedes":["one@example.org","two@example.org"]}}`,
+			wantErrs: []string{"Resent-Message-ID: multiple values"},
 		},
 		{
 			name: "unknown charset part and nested message",
@@ -99,7 +120,7 @@ func TestWriteJSONBestEffort(t *testing.T) {
 			digest:  true,
 			want: `{"headers":{},"parts":[{"type":"text/html","disposition":"inline"},` +
 				`{"type":"text/plain","disposition":"inline","content":"Ebéd"},` +
-				`{"type":"message/rfc822","disposition":"attachment","message":{"headers":{"subject":["Vacsora"]},"parts":[{"type":"text/plain","disposition":"inline","content":"Leves"}]}}]}`,
+				`{"type":"message/rfc822","disposition":"attachment","message":{"headers":{"subject":"Vacsora"},"parts":[{"type":"text/plain","disposition":"inline","content":"Leves"}]}}]}`,
 			wantErrs: []string{"x-outer", "x-nested"},
 		},
 		{

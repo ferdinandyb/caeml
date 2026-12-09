@@ -26,6 +26,9 @@ go install github.com/ferdinandyb/caeml@latest
 
 Default header order is: `caeml -H "From,To,Cc,Bcc,Date,Subject"`
 Missing headers are omitted. Headers present with an empty value are displayed with no value.
+Message IDs in headers such as `Message-ID`, `In-Reply-To`, and `References`
+are shown without angle brackets. If a single-value field is repeated or
+contains several values, the first is returned and a diagnostic is printed to stderr.
 Attachments are listed at the end unless `-O` is set.
 
 `-p` prints the selected header without the field name, using the same format
@@ -34,11 +37,14 @@ present but empty field prints an empty line. A missing or invalid field,
 malformed header block, or mbox input returns a non-zero status and writes only
 to stderr. `-p` cannot be combined with other options.
 
-`-j` outputs structured JSON honoring `-H`, `-O`, and `-D`. `headers` maps
-lowercase header names to arrays of values. `parts` lists all leaf MIME parts in
-message order with `type`, `disposition` (`"inline"` or `"attachment"`), and
-optional `filename`. Only inline `text/plain` parts include `content`. With
-`-D`, `message/rfc822` parts also include a nested `message` object using the
+`-j` outputs structured JSON honoring `-H`, `-O`, and `-D`. `headers` uses
+lowercase names. Known single-value headers such as `message-id`, `subject`,
+`sender`, and `list-id` are strings. Address lists such as `from`, message ID
+lists such as `references`, and repeatable or unknown headers are arrays.
+`parts` lists all leaf MIME parts in message order with `type`, `disposition`
+(`"inline"` or `"attachment"`), and an optional `filename`. Only inline
+`text/plain` parts include `content`. With `-D`, `message/rfc822` parts also
+include a nested `message` object using the
 same structure (one level deep). `-O` omits `parts` (or keeps only
 `message/rfc822` parts with their headers when combined with `-D`). Like text
 output, `-j` reports header, charset, and part errors to stderr and still emits

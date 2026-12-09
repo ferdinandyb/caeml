@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"io"
 	"strings"
 	"testing"
 
@@ -100,9 +101,9 @@ func TestDisplayDiagnostics(t *testing.T) {
 }
 
 func TestDisplayMessageID(t *testing.T) {
-	input := "Message-ID: (comment) <bela@example.org>\n\n"
-	want := "Message-ID: bela@example.org\n"
-	if got := display(t, input, []string{"Message-ID"}, false, false); got != want {
+	input := "Message-ID: (comment) <bela@example.org>\nIn-Reply-To: <eva@example.org>\n <kata@example.org>\n\n"
+	want := "Message-ID: bela@example.org\nIn-Reply-To: eva@example.org, kata@example.org\n"
+	if got := display(t, input, []string{"Message-ID", "In-Reply-To"}, false, false); got != want {
 		t.Errorf("display = %q; want %q", got, want)
 	}
 	if got := display(t, "Message-ID:\n\n", []string{"Message-ID"}, false, false); got != "Message-ID: \n" {
@@ -124,7 +125,7 @@ func TestPickHeader(t *testing.T) {
 	} {
 		t.Run(tt.header, func(t *testing.T) {
 			var out strings.Builder
-			if err := pickHeader(&out, strings.NewReader(input), tt.header); err != nil {
+			if err := pickHeader(&out, io.Discard, strings.NewReader(input), tt.header); err != nil {
 				t.Fatal(err)
 			}
 			if got := out.String(); got != tt.want {
@@ -134,18 +135,33 @@ func TestPickHeader(t *testing.T) {
 	}
 }
 
+func TestPickHeaderMultipleMessageIDs(t *testing.T) {
+	input := "Message-ID: <bela@example.org> <eva@example.org>\nMessage-Id: <kata@example.org>\n\n"
+	var out, errOut strings.Builder
+	if err := pickHeader(&out, &errOut, strings.NewReader(input), "Message-ID"); err != nil {
+		t.Fatal(err)
+	}
+	if got := out.String(); got != "bela@example.org\n" {
+		t.Errorf("output = %q; want the first message ID", got)
+	}
+	for _, want := range []string{"Message-ID: multiple values", "Message-ID: multiple fields"} {
+		if !strings.Contains(errOut.String(), want) {
+			t.Errorf("stderr = %q; want %q", errOut.String(), want)
+		}
+	}
+}
+
 func TestPickHeaderErrors(t *testing.T) {
 	for _, tt := range []struct{ name, input, header, want string }{
 		{"missing header", "Subject: hello\n\n", "From", "missing header"},
 		{"mbox", "From bela@example.org Fri Dec  4 12:00:00 2026\nFrom: bela@example.org\n\n", "From", "mbox"},
 		{"invalid message", "invalid header\n\n", "From", "malformed"},
 		{"invalid message ID", "Message-ID: <bela@example.org> extra\n\n", "Message-ID", "Message-ID:"},
-		{"multiple message IDs", "Message-ID: <bela@example.org> <kata@example.org>\n\n", "Message-ID", "expected one message ID"},
 		{"invalid name", "Subject: hello\n\n", "bad name", "invalid header name"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			var out strings.Builder
-			err := pickHeader(&out, strings.NewReader(tt.input), tt.header)
+			err := pickHeader(&out, io.Discard, strings.NewReader(tt.input), tt.header)
 			if out.Len() != 0 || err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Errorf("output = %q, error = %v; want no output and an error containing %q", out.String(), err, tt.want)
 			}

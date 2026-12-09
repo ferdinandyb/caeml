@@ -56,24 +56,43 @@ func formatMailbox(address *mail.Address) string {
 	return name + " " + mailbox
 }
 
-func headerValues(h *mail.Header, key string) ([]string, error) {
+func singleValueHeader(name string) bool {
+	switch name {
+	case "date", "sender", "message-id", "subject",
+		"mime-version", "content-type", "content-transfer-encoding", "content-id", "content-description", "content-disposition",
+		"list-id", "list-help", "list-unsubscribe", "list-subscribe", "list-post", "list-owner", "list-archive", "list-unsubscribe-post",
+		"auto-submitted", "original-message-id":
+		return true
+	}
+	return false
+}
+
+func headerValues(errW io.Writer, h *mail.Header, key string) ([]string, error) {
 	fields := h.Fields()
 	name := strings.ToLower(key)
+	single := singleValueHeader(name)
+	onePerField := single || name == "resent-sender" || name == "resent-message-id"
 	var values []string
 	for fields.Next() {
 		if !strings.EqualFold(fields.Key(), key) {
 			continue
 		}
+		if single && values != nil {
+			printError(errW, fmt.Errorf("%s: multiple fields; using the first", key))
+			break
+		}
 		if values == nil {
 			values = []string{}
 		}
+		start := len(values)
+		value := fields.Value()
 		switch name {
 		case "from", "to", "cc", "bcc", "sender", "reply-to",
 			"resent-from", "resent-sender", "resent-to", "resent-cc", "resent-bcc":
-			if fields.Value() == "" {
+			if value == "" {
 				continue
 			}
-			addresses, err := mail.ParseAddressList(fields.Value())
+			addresses, err := mail.ParseAddressList(value)
 			if err != nil {
 				return nil, err
 			}
@@ -81,19 +100,17 @@ func headerValues(h *mail.Header, key string) ([]string, error) {
 				values = append(values, formatMailbox(address))
 			}
 		case "date":
-			if fields.Value() == "" {
+			if value == "" {
 				values = append(values, "")
 				continue
 			}
-			date, err := netmail.ParseDate(fields.Value())
+			date, err := netmail.ParseDate(value)
 			if err != nil {
 				return nil, err
 			}
 			values = append(values, date.String())
-		case "message-id":
-			value := fields.Value()
+		case "message-id", "content-id", "original-message-id", "resent-message-id", "in-reply-to", "references", "supersedes":
 			if value == "" {
-				values = append(values, "")
 				continue
 			}
 			var field mail.Header
@@ -102,10 +119,9 @@ func headerValues(h *mail.Header, key string) ([]string, error) {
 			if err != nil {
 				return nil, err
 			}
-			if len(ids) != 1 {
-				return nil, fmt.Errorf("expected one message ID")
+			for _, id := range ids {
+				values = append(values, sanitizeHeader(id))
 			}
-			values = append(values, sanitizeHeader(ids[0]))
 		default:
 			text, err := fields.Text()
 			if err != nil && !message.IsUnknownCharset(err) {
@@ -113,13 +129,17 @@ func headerValues(h *mail.Header, key string) ([]string, error) {
 			}
 			values = append(values, sanitizeHeader(text))
 		}
+		if onePerField && len(values)-start > 1 {
+			printError(errW, fmt.Errorf("%s: multiple values; using the first", key))
+			values = values[:start+1]
+		}
 	}
 	return values, nil
 }
 
 func parseMail(w, errW io.Writer, r *mail.Reader, headers []string, printBody bool, digestMode bool) {
 	for _, header := range headers {
-		values, err := headerValues(&r.Header, header)
+		values, err := headerValues(errW, &r.Header, header)
 		if err != nil {
 			printError(errW, fmt.Errorf("%s: %w", header, err))
 			continue
@@ -229,7 +249,7 @@ func readBody(body io.Reader) (string, error) {
 	return sanitizeBody(buf.String()), err
 }
 
-func pickHeader(w io.Writer, input io.Reader, key string) error {
+func pickHeader(w, errW io.Writer, input io.Reader, key string) error {
 	if key == "" || strings.IndexFunc(key, func(r rune) bool { return r < 33 || r > 126 || r == ':' }) >= 0 {
 		return fmt.Errorf("invalid header name %q", key)
 	}
@@ -241,7 +261,7 @@ func pickHeader(w io.Writer, input io.Reader, key string) error {
 	if err != nil && !message.IsUnknownCharset(err) && !message.IsUnknownEncoding(err) {
 		return err
 	}
-	values, err := headerValues(&mail.Header{Header: entity.Header}, key)
+	values, err := headerValues(errW, &mail.Header{Header: entity.Header}, key)
 	if err != nil {
 		return fmt.Errorf("%s: %w", key, err)
 	}
@@ -302,7 +322,7 @@ func main() {
 		input = f
 	}
 	if pick {
-		if err := pickHeader(os.Stdout, input, key); err != nil {
+		if err := pickHeader(os.Stdout, os.Stderr, input, key); err != nil {
 			printError(os.Stderr, err)
 			os.Exit(1)
 		}
